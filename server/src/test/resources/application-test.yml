@@ -1,0 +1,11 @@
+stats:
+  supported-language-codes: en,nl,pt
+  refresh-async: false
+  manage:
+    url: https://manage.example.surfconext.nl
+    mock: true
+    mock-location: "classpath:manage-test/"
+
+logging:
+  level:
+    stats.manage: WARN

@@ -1,0 +1,12 @@
+# Local development: http, the providers of the mock Manage files and /api/system/generate to insert test logins
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+stats:
+  # true: everybody is logged in as John Doe, without the OIDC provider; false: the real OIDC login
+  local-login: false
+  manage:
+    mock: true

@@ -1,0 +1,98 @@
+server:
+  port: 8080
+  # behind the Apache of the client image / a load balancer
+  servlet:
+    session:
+      cookie:
+        secure: true
+        same-site: lax
+  # no "server" header, like the Python server
+  server-header: ""
+  request:
+    header:
+      forwarded:
+        strategy: framework
+
+spring:
+  application:
+    name: stats
+  datasource:
+    url: jdbc:postgresql://localhost:5432/stats
+    username: stats
+    password: secret
+  flyway:
+    enabled: true
+  jackson:
+    # The keys of the responses are snake_case already, the maps are serialized as they are
+    default-property-inclusion: always
+  security:
+    oauth2:
+      client:
+        registration:
+          # the GUI login, see SecurityConfiguration
+          oidcng:
+            client-id: playground_client
+            client-secret: secret
+            # {baseUrl} is the external URL: the Host header of the proxy (Apache, Vite) or the forwarded headers
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            authorization-grant-type: "authorization_code"
+            scope: openid
+        provider:
+          oidcng:
+            authorization-uri: "https://connect.test2.surfconext.nl/oidc/authorize"
+            token-uri: "https://connect.test2.surfconext.nl/oidc/token"
+            user-info-uri: "https://connect.test2.surfconext.nl/oidc/userinfo"
+            jwk-set-uri: "https://connect.test2.surfconext.nl/oidc/certs"
+            user-name-attribute: sub
+            user-info-authentication-method: client_secret_basic
+  mvc:
+    # the Python server answered 404 with a JSON message, see ApiExceptionHandler
+    problemdetails:
+      enabled: false
+
+stats:
+  product: OpenConext
+  supported-language-codes: en,nl
+  base-url: http://localhost:8080/
+  # refresh the continuous aggregates of the admin endpoints in the background
+  refresh-async: true
+  feature:
+    high-scores: true
+  # HTTP Basic users of the API. The write scope gives access to /api/stats/admin/**.
+  # The passwords are not encoded, they are injected from the deployment.
+  api-users:
+    - name: dashboard
+      password: secret
+      scope: read
+    - name: sysadmin
+      password: secret
+      scope: read, write
+  manage:
+    url: https://manage.test2.surfconext.nl
+    user: sysadmin
+    password: secret
+    # true: the providers come from the JSON files in mock-location instead of Manage
+    mock: false
+    mock-location: "classpath:manage/"
+
+logging:
+  level:
+    root: INFO
+
+# /internal/health (503 when the database is down) and /internal/info (git and build), both public
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health,info"
+      base-path: "/internal"
+  endpoint:
+    info:
+      access: unrestricted
+    health:
+      access: unrestricted
+      show-details: never
+  info:
+    git:
+      # branch, commit id and time; full would publish the names and email addresses of the committers
+      mode: simple

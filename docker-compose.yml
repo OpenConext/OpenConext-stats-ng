@@ -1,0 +1,47 @@
+# Local development: only the database
+#   docker compose up -d timescaledb
+# The packaged application (fake login, mock Manage) on http://localhost:8081:
+#   mvn clean install && docker compose --profile app up --build
+services:
+  timescaledb:
+    image: timescale/timescaledb:2.32.3-pg17
+    environment:
+      POSTGRES_DB: stats
+      POSTGRES_USER: stats
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescaledb:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stats -d stats"]
+      interval: 5s
+      retries: 20
+
+  statsserver:
+    profiles: ["app"]
+    build:
+      context: server
+      dockerfile: docker/Dockerfile
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://timescaledb:5432/stats
+      SPRING_DATASOURCE_USERNAME: stats
+      SPRING_DATASOURCE_PASSWORD: secret
+      # mock Manage and /api/system/generate, remove for a real Manage
+      SPRING_PROFILES_ACTIVE: local
+
+  statsclient:
+    profiles: ["app"]
+    build:
+      context: client
+      dockerfile: docker/Dockerfile
+    depends_on:
+      - statsserver
+    ports:
+      - "8081:80"
+
+volumes:
+  timescaledb:
