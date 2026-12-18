@@ -247,3 +247,47 @@ and `server`. To run them locally with TimescaleDB (`local` profile, mock Manage
 mvn clean install
 docker compose --profile app up --build    # http://localhost:8081
 ```
+
+## GitHub workflows
+
+The workflows in `.github/workflows` are those of [OpenConext-invite](https://github.com/OpenConext/OpenConext-invite):
+
+- `actions.yml` - build and test on a push or pull request to `main` (`mvn clean install`). No database is set up:
+  the server tests start TimescaleDB with Testcontainers on the Docker engine of the runner.
+- `codeql.yml` - CodeQL analysis of the Java, TypeScript and Python (`scripts/`) code.
+- `deploy.yml` - on a tag (or manually, for a `-SNAPSHOT` version): deploy the Maven artifacts to
+  build.openconext.org, create a GitHub release and push the `statsclient` and `statsserver` images to
+  `ghcr.io/openconext/openconext-stats-ng`.
+- `dependabot-auto-merge.yml` - merges the minor and patch updates of Dependabot (`.github/dependabot.yml`) nightly.
+
+### Running them locally
+
+Check all workflows with [actionlint](https://github.com/rhysd/actionlint):
+
+```bash
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest
+```
+
+Run the build of `actions.yml` with [act](https://github.com/nektos/act) (`brew install act`). The act runner
+images lack Maven and Yarn, which the GitHub runners have, so build an image with them once:
+
+```bash
+docker build -t act-ubuntu-maven - <<'DOCKERFILE'
+FROM catthehacker/ubuntu:act-latest
+RUN apt-get update && apt-get install -y --no-install-recommends maven && rm -rf /var/lib/apt/lists/* && npm install -g yarn
+DOCKERFILE
+```
+
+Then run the job:
+
+```bash
+act pull_request -W .github/workflows/actions.yml -j build -P ubuntu-latest=act-ubuntu-maven --pull=false \
+  --container-daemon-socket /var/run/docker.sock
+```
+
+`--container-daemon-socket` is the Docker socket as the Docker engine sees it, which act mounts in the job container
+for Testcontainers. With Colima that is `/var/run/docker.sock` in the VM, not the socket in `~/.colima`; with Docker
+Desktop it can be left out. act copies the working tree without the ignored files, so uncommitted changes are built.
+
+The other workflows need GitHub: CodeQL uploads to code scanning, the deploy needs the Maven and GitHub Container
+Registry credentials, and the auto-merge works on the pull requests of the repository.

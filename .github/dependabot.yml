@@ -1,0 +1,74 @@
+---
+version: 2
+updates:
+  # Enable version updates for Docker
+  - package-ecosystem: "docker"
+    directories:
+      - "/client/docker/"
+      - "/server/docker/"
+    schedule:
+      interval: "daily"
+    groups:
+      docker:
+        applies-to: version-updates
+        patterns:
+          - "*"
+  # Maintain dependencies for GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+  # Maintain dependencies for npm
+  - package-ecosystem: "npm"
+    directories:
+      - "/client/"
+    schedule:
+      interval: "daily"
+    groups:
+      frontends-prod:
+        applies-to: version-updates
+        dependency-type: production
+        update-types:
+          - "minor"
+          - "patch"
+      frontends-dev:
+        applies-to: version-updates
+        dependency-type: development
+        update-types:
+          - "minor"
+          - "patch"
+    # Security updates only
+    open-pull-requests-limit: 0
+  # Maintain dependencies for server
+  - package-ecosystem: "maven"
+    directories:
+      - "/**"
+    schedule:
+      interval: "daily"
+    groups:
+      backend-prod:
+        applies-to: version-updates
+        dependency-type: production
+        update-types:
+          - "minor"
+          - "patch"
+      backend-dev:
+        applies-to: version-updates
+        dependency-type: development
+        update-types:
+          - "minor"
+          - "patch"
+    # Security updates only
+    open-pull-requests-limit: 0
+  # The InfluxDB migration script
+  - package-ecosystem: "pip"
+    directory: "/scripts/"
+    schedule:
+      interval: "daily"
+    # Security updates only
+    open-pull-requests-limit: 0
