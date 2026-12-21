@@ -3,6 +3,7 @@ package stats.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +16,7 @@ import java.util.stream.Collectors;
  * @param supportedLanguageCodes comma separated, every language gets a name_{code} in the provider metadata
  * @param baseUrl                returned by /api/users/me
  * @param refreshAsync           whether the admin endpoints refresh the continuous aggregates in the background
+ * @param maxRange               the longest range of the statistics that are counted on the raw logins
  * @param feature                feature toggles
  * @param apiUsers               the HTTP Basic users of the API
  * @param manage                 where the metadata of the providers comes from
@@ -25,6 +27,7 @@ public record StatsProperties(
         @DefaultValue("en,nl") String supportedLanguageCodes,
         @DefaultValue("http://localhost:8080/") String baseUrl,
         @DefaultValue("true") boolean refreshAsync,
+        @DefaultValue MaxRange maxRange,
         @DefaultValue Feature feature,
         List<ApiUser> apiUsers,
         @DefaultValue Manage manage) {
@@ -38,6 +41,10 @@ public record StatsProperties(
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
+    }
+
+    /** The longest range (to - from) of login_time_frame per scale, the other scales have no limit */
+    public record MaxRange(@DefaultValue("7d") Duration minute, @DefaultValue("31d") Duration hour) {
     }
 
     public record Feature(@DefaultValue("true") boolean highScores) {

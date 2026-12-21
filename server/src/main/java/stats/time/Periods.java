@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -97,6 +98,31 @@ public final class Periods {
         } catch (DateTimeException e) {
             throw new InvalidInputException(String.format("Invalid period %s. %s", period, e.getMessage()));
         }
+    }
+
+    /** The scale of which [from, to) is exactly one bucket, empty for any other range */
+    public static Optional<Scale> exactScale(Instant from, Instant to) {
+        Range requested = new Range(from, to);
+        LocalDate start = from.atZone(ZoneOffset.UTC).toLocalDate();
+        if (requested.equals(range(start, start.plusDays(1)))) {
+            return Optional.of(Scale.DAY);
+        }
+        if (start.getDayOfWeek() == DayOfWeek.MONDAY && requested.equals(range(start, start.plusWeeks(1)))) {
+            return Optional.of(Scale.WEEK);
+        }
+        if (start.getDayOfMonth() != 1) {
+            return Optional.empty();
+        }
+        if (requested.equals(range(start, start.plusMonths(1)))) {
+            return Optional.of(Scale.MONTH);
+        }
+        if (start.getMonthValue() % 3 == 1 && requested.equals(range(start, start.plusMonths(3)))) {
+            return Optional.of(Scale.QUARTER);
+        }
+        if (start.getMonthValue() == 1 && requested.equals(range(start, start.plusYears(1)))) {
+            return Optional.of(Scale.YEAR);
+        }
+        return Optional.empty();
     }
 
     private static Range range(LocalDate start, LocalDate end) {

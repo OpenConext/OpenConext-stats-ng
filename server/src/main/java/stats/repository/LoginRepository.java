@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
@@ -43,10 +44,13 @@ public class LoginRepository {
 
     private final JdbcTemplate jdbcTemplate;
     private final NamedParameterJdbcTemplate namedJdbcTemplate;
+    /** Without the query timeout of the API (spring.jdbc.template.query-timeout): a refresh can take hours */
+    private final JdbcTemplate refreshJdbcTemplate;
 
     public LoginRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
         this.namedJdbcTemplate = new NamedParameterJdbcTemplate(jdbcTemplate);
+        this.refreshJdbcTemplate = new JdbcTemplate(Objects.requireNonNull(jdbcTemplate.getDataSource()));
     }
 
     /**
@@ -183,7 +187,7 @@ public class LoginRepository {
         if (!views().contains(view)) {
             throw new IllegalArgumentException("Unknown continuous aggregate " + view);
         }
-        jdbcTemplate.execute("CALL refresh_continuous_aggregate('" + view + "', NULL, NULL, force => " + force + ")");
+        refreshJdbcTemplate.execute("CALL refresh_continuous_aggregate('" + view + "', NULL, NULL, force => " + force + ")");
     }
 
     /** The (approximate for the hypertable) number of rows of the logins and every continuous aggregate */

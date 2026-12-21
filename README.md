@@ -108,15 +108,19 @@ So one aggregate replaces the 6 measurements of InfluxDB (all/pa/ta, counts and 
 added up from smaller periods or groupings, so every aggregate counts them with `count(DISTINCT user_id)` on the raw
 logins: the numbers are exact, also for weeks. Weeks start on Monday (ISO weeks), all buckets are in UTC.
 
-Every aggregate has a refresh policy (`timescaledb_information.jobs`): day every 30 minutes, week every hour,
-month every 6 hours, quarter and year once a day. A refresh only recomputes the buckets with changed logins
-(TimescaleDB keeps an invalidation log) and includes the current bucket, so imported history is picked up by the
-next run as well. The minute and hour statistics are counted on the raw logins, as before.
+The day, week and month aggregates have a refresh policy (`timescaledb_information.jobs`): day every 30 minutes, week
+every hour, month every 6 hours. Quarter and year are expensive (all logins of the period are counted again), so one
+job, `refresh_quarter_and_year_aggregates`, refreshes them one after another every night at 01:00 UTC. A refresh only
+recomputes the buckets with changed logins (TimescaleDB keeps an invalidation log) and includes the current bucket, so
+imported history is picked up by the next run as well. The minute and hour statistics are counted on the raw logins,
+as before.
 
 ```sql
 -- the aggregates and their policies
 SELECT view_name, materialized_only FROM timescaledb_information.continuous_aggregates;
-SELECT job_id, hypertable_name, schedule_interval, next_start FROM timescaledb_information.jobs;
+SELECT job_id, proc_name, hypertable_name, schedule_interval, next_start FROM timescaledb_information.jobs;
+-- how long the last run took and whether it succeeded
+SELECT job_id, last_run_status, last_run_duration FROM timescaledb_information.job_stats;
 -- refresh one aggregate now, everything (NULL, NULL) or only a window
 CALL refresh_continuous_aggregate('sp_users_month', NULL, NULL);
 ```
@@ -221,6 +225,12 @@ Deliberate differences with the Python server:
 - `login_aggregated` with `group_by_period` returns the buckets that start in the period.
 - `/health`, `/info` and `/version` are replaced by the Spring Boot Actuator endpoints `/internal/health` (`503` with
   `DOWN` when the database is not reachable) and `/internal/info` (git commit and build version).
+- `login_time_frame` has a maximum range for the scales that are counted on the raw logins: 7 days for `minute` and 31
+  days for `hour` (`stats.max-range`). A longer range is a `500` with the reason.
+- `unique_login_count` of exactly one day, week, month, quarter or year (UTC) comes from the continuous aggregate, so a
+  current quarter or year is as recent as the last night. Any other range is counted on the raw logins.
+- A query of the API may take 30 seconds (`spring.jdbc.template.query-timeout`), then the response is a `500` with the
+  reason. This does not apply to refreshing the aggregates.
 - An unknown `epoch` is an error instead of an InfluxDB error.
 
 ## Tests

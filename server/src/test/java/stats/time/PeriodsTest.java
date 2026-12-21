@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import stats.api.InvalidInputException;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -34,6 +35,25 @@ class PeriodsTest {
         for (String period : new String[]{"bogus", "2017X1", "2017M13", "2017Q5", "2017Q", "20171"}) {
             assertThrows(InvalidInputException.class, () -> Periods.range(period), period);
         }
+    }
+
+    @Test
+    void exactScale() {
+        for (String period : new String[]{"2017", "2016Q1", "2017Q4", "2016M2", "2017M12", "2016W41", "2015W53",
+                "2016D287"}) {
+            Periods.Range range = Periods.range(period);
+            assertEquals(Optional.of(Periods.scale(period)), Periods.exactScale(range.from(), range.to()), period);
+            assertEquals(Optional.empty(), Periods.exactScale(range.from(), range.to().minusSeconds(1)), period);
+            assertEquals(Optional.empty(), Periods.exactScale(range.from().plusSeconds(1), range.to()), period);
+        }
+        // a week from Tuesday, three months that are not a quarter, a year from February
+        assertEquals(Optional.empty(), exactScale("2016-10-11T00:00:00Z", "2016-10-18T00:00:00Z"));
+        assertEquals(Optional.empty(), exactScale("2016-02-01T00:00:00Z", "2016-05-01T00:00:00Z"));
+        assertEquals(Optional.empty(), exactScale("2016-02-01T00:00:00Z", "2017-02-01T00:00:00Z"));
+    }
+
+    private static Optional<Scale> exactScale(String from, String to) {
+        return Periods.exactScale(Instant.parse(from), Instant.parse(to));
     }
 
     @Test

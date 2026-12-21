@@ -22,6 +22,10 @@ spring:
     password: secret
   flyway:
     enabled: true
+  jdbc:
+    template:
+      # the longest an API query may take, does not apply to refreshing the continuous aggregates
+      query-timeout: 30s
   jackson:
     # The keys of the responses are snake_case already, the maps are serialized as they are
     default-property-inclusion: always
@@ -56,6 +60,10 @@ stats:
   base-url: http://localhost:8080/
   # refresh the continuous aggregates of the admin endpoints in the background
   refresh-async: true
+  # the longest range of login_time_frame for the scales that are counted on the raw logins
+  max-range:
+    minute: 7d
+    hour: 31d
   feature:
     high-scores: true
   # HTTP Basic users of the API. The write scope gives access to /api/stats/admin/**.

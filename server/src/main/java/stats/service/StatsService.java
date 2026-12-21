@@ -1,6 +1,8 @@
 package stats.service;
 
 import org.springframework.stereotype.Service;
+import stats.api.InvalidInputException;
+import stats.config.StatsProperties;
 import stats.manage.Manage;
 import stats.repository.Filter;
 import stats.repository.Grouping;
@@ -11,6 +13,7 @@ import stats.time.Epoch;
 import stats.time.Periods;
 import stats.time.Scale;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -19,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,15 +41,18 @@ public class StatsService {
 
     private final LoginRepository repository;
     private final Manage manage;
+    private final StatsProperties properties;
 
-    public StatsService(LoginRepository repository, Manage manage) {
+    public StatsService(LoginRepository repository, Manage manage, StatsProperties properties) {
         this.repository = repository;
         this.manage = manage;
+        this.properties = properties;
     }
 
     /** /api/stats/public/login_time_frame */
     public List<Map<String, Object>> loginTimeFrame(Instant from, Instant to, Scale scale, Filter filter,
                                                     String institutionType, boolean includeUnique, Epoch epoch) {
+        validateRange(scale, from, to);
         Filter effective = filter;
         if (institutionType != null) {
             Set<String> idps = manage.identityProvidersByInstitutionType(institutionType).stream()
@@ -88,9 +95,17 @@ public class StatsService {
         return toResponse(rows, scale, includeUnique, epoch);
     }
 
-    /** /api/stats/public/unique_login_count: one row with the time of from, or none without logins */
+    /**
+     * /api/stats/public/unique_login_count: one row with the time of from, or none without logins.
+     * <p>
+     * A range that is exactly one day, week, month, quarter or year comes from the continuous aggregate, as recent as
+     * its last refresh. Any other range is counted on the raw logins.
+     */
     public List<Map<String, Object>> uniqueLoginCount(Instant from, Instant to, Filter filter, Epoch epoch) {
-        LoginRepository.Counts counts = repository.counts(filter, from, to);
+        LoginRepository.Counts counts = Periods.exactScale(from, to)
+                .flatMap(scale -> aggregatedCounts(scale, from, to, filter))
+                // also when the aggregate does not have the period (yet)
+                .orElseGet(() -> repository.counts(filter, from, to));
         if (counts.count() == 0) {
             return List.of();
         }
@@ -99,6 +114,26 @@ public class StatsService {
         result.put(DISTINCT_COUNT, counts.distinctCount());
         result.put("time", epoch.format(from));
         return List.of(result);
+    }
+
+    private Optional<LoginRepository.Counts> aggregatedCounts(Scale scale, Instant from, Instant to, Filter filter) {
+        Grouping grouping = Grouping.of(filter.spEntityId() != null, filter.idpEntityId() != null);
+        return repository.aggregates(scale, grouping, filter, from, to, false).stream()
+                .findFirst()
+                .map(row -> new LoginRepository.Counts(row.count(), row.distinctCount()));
+    }
+
+    /** Minutes and hours are counted on the raw logins, a long range would read all of them */
+    private void validateRange(Scale scale, Instant from, Instant to) {
+        Duration max = switch (scale) {
+            case MINUTE -> properties.maxRange().minute();
+            case HOUR -> properties.maxRange().hour();
+            default -> null;
+        };
+        if (max != null && Duration.between(from, to).compareTo(max) > 0) {
+            throw new InvalidInputException(String.format("Invalid range. Must be at most %s hours for scale %s",
+                    max.toHours(), scale.lowerCase()));
+        }
     }
 
     /** /api/stats/first_login_time: the providers known in Manage with a first login in [from, to) */
